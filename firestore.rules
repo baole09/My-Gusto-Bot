@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * LIFEVISION AI - FIRESTORE SECURITY RULES
+     *
+     * CORE PHILOSOPHY:
+     * This ruleset enforces a strict User-Ownership model. All data created within the 
+     * application is private by default and accessible only by the authenticated user 
+     * who owns the record. 
+     *
+     * DATA STRUCTURE:
+     * Data is organized hierarchically under the /users/{userId} path. 
+     * - User profiles are stored at the root of the user's path.
+     * - Image interactions (AI chat/analysis history) are stored in a subcollection 
+     *   under the specific user who created them.
+     *
+     * KEY SECURITY DECISIONS:
+     * 1. Path-Based Authorization: The UID from Firebase Authentication is used 
+     *    as the document ID for user profiles and as a parent path for interactions.
+     * 2. Denormalization for Authorization: Ownership fields (id, userId) are 
+     *    enforced within the document data to match the path, ensuring that rules 
+     *    remain fast and independent without needing additional lookups.
+     * 3. Prototyping Flexibility: While ownership and relational integrity are 
+     *    strictly enforced, data schemas (fields, types) are kept flexible to 
+     *    allow for rapid feature iteration.
+     * 4. No Public Access: All read and write operations require a valid, 
+     *    matching authenticated session.
+     */
+
+    // --- Global Helper Functions ---
+
+    /** Checks if the request is made by a signed-in user. */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /** Validates that the user's UID matches the provided identifier. */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /** 
+     * Combines ownership verification with a check for document existence. 
+     * Used for state-changing operations (update, delete). 
+     */
+    function isExistingOwner(userId) {
+      return resource != null && isOwner(userId);
+    }
+
+    // --- Collection Rules ---
+
+    /**
+     * @description Rules for UserProfile. Users can only access and manage their own profile.
+     * @path /users/{userId}
+     * @allow get: (userId: 'abc') if auth.uid == 'abc'
+     * @deny list: (any) if auth is null
+     * @principle Enforces strict path-based ownership and validates relational integrity on creation.
+     */
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description Rules for ImageInteraction history. Interactions are nested under the owner.
+       * @path /users/{userId}/imageInteractions/{imageInteractionId}
+       * @allow create: (userId: 'abc') if auth.uid == 'abc' && data.userId == 'abc'
+       * @deny update: (userId: 'abc') if data.userId is changed to 'xyz'
+       * @principle Uses subcollection nesting and denormalized owner IDs to secure AI interaction logs.
+       */
+      match /imageInteractions/{imageInteractionId} {
+        allow get, list: if isOwner(userId);
+        
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+        
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+
+    // --- Global Default Deny ---
+    // Explicitly deny access to any paths not defined above.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+/** 
+ * ARCHITECT NOTES:
+ * 1. Timestamp validation is omitted for prototyping flexibility.
+ * 2. Field-level schema validation (types, required fields) is omitted to allow rapid iteration.
+ * 3. Relational integrity is enforced for 'id' and 'userId' fields to prevent data drifting 
+ *    between the auth context and the stored data.
+ */

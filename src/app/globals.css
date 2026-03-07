@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Inter', sans-serif;
+}
+
+@layer base {
+  :root {
+    /* Background: Very Light Gray (#F5F5F5) */
+    --background: 0 0% 96%;
+    --foreground: 240 10% 10%;
+    
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 10%;
+    
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 10%;
+    
+    /* Primary: Soft Lavender (#E6E6FA) */
+    --primary: 240 67% 94%;
+    --primary-foreground: 240 20% 25%;
+    
+    --secondary: 240 10% 90%;
+    --secondary-foreground: 240 10% 10%;
+    
+    --muted: 240 5% 90%;
+    --muted-foreground: 240 5% 40%;
+    
+    /* Accent: Pale Violet (#D8BFD8) */
+    --accent: 300 24% 80%;
+    --accent-foreground: 300 20% 20%;
+    
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    
+    --border: 240 10% 85%;
+    --input: 240 10% 85%;
+    --ring: 240 67% 94%;
+    
+    --radius: 1rem;
+  }
+  .dark {
+    --background: 240 10% 4%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 4%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 4%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 240 67% 94%;
+    --primary-foreground: 240 10% 10%;
+    --secondary: 240 5% 15%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 5% 15%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 300 24% 80%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5% 15%;
+    --input: 240 5% 15%;
+    --ring: 240 67% 94%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
