@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CaptionTab from './caption-tab';
 import RecipeTab from './recipe-tab';
 import StyleTab from './style-tab';
+import ComboTab from './combo-tab';
 import { Button } from '../ui/button';
 import { ArrowLeft, Sparkles, ChefHat, Shirt, MessageSquare, Quote, Loader2 } from 'lucide-react';
 import ChatTab from './chat-tab';
@@ -29,13 +30,20 @@ export default function ResultsDisplay({
 }: ResultsDisplayProps) {
   const [contentType, setContentType] = useState<'food' | 'fashion' | 'unknown' | null>(null);
   const [isClassifying, setIsClassifying] = useState(true);
+  const [activeTab, setActiveTab] = useState<string>('caption');
 
   useEffect(() => {
     const classify = async () => {
       setIsClassifying(true);
+      setActiveTab('caption');
       try {
-        const result = await classifyImageContent({ photoDataUri: imageDataUri });
-        setContentType(result.contentType);
+        const result = await classifyImageContent(imageDataUri);
+        const ct = result.content_type as 'food' | 'fashion' | 'unknown';
+        setContentType(ct);
+        // Auto-switch to the relevant tab after classification
+        if (ct === 'food') setActiveTab('recipe');
+        else if (ct === 'fashion') setActiveTab('style');
+        // unknown → stay on caption
       } catch (error) {
         console.error("Failed to classify image:", error);
         setContentType('unknown');
@@ -98,13 +106,28 @@ export default function ResultsDisplay({
                 <p className="text-sm font-bold text-muted-foreground italic">GustoBots đang nhận diện nội dung hình ảnh...</p>
               </div>
             ) : (
-              <Tabs defaultValue="caption" className="w-full">
-                <TabsList className="grid w-full grid-cols-3 h-auto bg-muted/40 p-2 rounded-2xl gap-1">
+              <>
+                {/* Detection result badge */}
+                {contentType && contentType !== 'unknown' && (
+                  <div className={`mb-4 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black uppercase tracking-widest w-fit ${
+                    contentType === 'food'
+                      ? 'bg-primary/10 text-primary border border-primary/20'
+                      : 'bg-accent/10 text-accent border border-accent/20'
+                  }`}>
+                    {contentType === 'food' ? (
+                      <><ChefHat className="h-3.5 w-3.5" /> Phát hiện món ăn · Chuyển sang Công thức</>
+                    ) : (
+                      <><Shirt className="h-3.5 w-3.5" /> Phát hiện thời trang · Chuyển sang Phối đồ</>
+                    )}
+                  </div>
+                )}
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                <TabsList className="grid w-full grid-cols-4 h-auto bg-muted/40 p-2 rounded-2xl gap-1">
                   <TabsTrigger value="caption" className="rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all py-3 flex flex-col gap-1">
                     <Quote className="h-4 w-4" />
                     <span className="text-[10px] uppercase">Chú thích</span>
                   </TabsTrigger>
-                  
+
                   {contentType === 'food' ? (
                     <TabsTrigger value="recipe" className="rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all py-3 flex flex-col gap-1">
                       <ChefHat className="h-4 w-4" />
@@ -117,6 +140,12 @@ export default function ResultsDisplay({
                     </TabsTrigger>
                   )}
 
+                  <TabsTrigger value="combo" className="rounded-xl data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-500 data-[state=active]:to-purple-600 data-[state=active]:text-white font-bold transition-all py-3 flex flex-col gap-1 relative">
+                    <Sparkles className="h-4 w-4" />
+                    <span className="text-[10px] uppercase">Combo</span>
+                    <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-orange-500 animate-pulse border border-background" />
+                  </TabsTrigger>
+
                   <TabsTrigger value="chat" className="rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all py-3 flex flex-col gap-1">
                     <MessageSquare className="h-4 w-4" />
                     <span className="text-[10px] uppercase">Chat</span>
@@ -127,7 +156,7 @@ export default function ResultsDisplay({
                   <TabsContent value="caption" className="focus-visible:ring-0 animate-in fade-in slide-in-from-left-4 duration-500">
                     <CaptionTab imageDataUri={imageDataUri} />
                   </TabsContent>
-                  
+
                   {contentType === 'food' ? (
                     <TabsContent value="recipe" className="focus-visible:ring-0 animate-in fade-in slide-in-from-left-4 duration-500">
                       <RecipeTab imageDataUri={imageDataUri} />
@@ -138,11 +167,16 @@ export default function ResultsDisplay({
                     </TabsContent>
                   )}
 
+                  <TabsContent value="combo" className="focus-visible:ring-0 animate-in fade-in slide-in-from-left-4 duration-500">
+                    <ComboTab imageDataUri={imageDataUri} />
+                  </TabsContent>
+
                   <TabsContent value="chat" className="focus-visible:ring-0 animate-in fade-in slide-in-from-left-4 duration-500">
                     <ChatTab imageDataUri={imageDataUri} />
                   </TabsContent>
                 </div>
               </Tabs>
+              </>
             )}
           </CardContent>
         </Card>

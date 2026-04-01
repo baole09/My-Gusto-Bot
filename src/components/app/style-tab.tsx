@@ -29,9 +29,14 @@ export default function StyleTab({ imageDataUri }: StyleTabProps) {
       }
     } catch (err: any) {
       console.error("Failed to suggest outfit matching:", err);
-      const isQuotaError = err.message?.includes('429') || err.message?.includes('Quota');
-      const errorMsg = isQuotaError 
-        ? 'Hệ thống đang bận. Vui lòng thử lại sau ít phút.' 
+      const errorText = String(err?.message || '');
+      const normalizedError = errorText.toLowerCase();
+      const isQuotaError =
+        normalizedError.includes('429') ||
+        normalizedError.includes('quota') ||
+        normalizedError.includes('resource_exhausted');
+      const errorMsg = isQuotaError
+        ? 'Hệ thống AI đang tạm chạm giới hạn yêu cầu. Vui lòng thử lại sau ít phút.'
         : 'Không thể nhận diện trang phục hoặc đưa ra gợi ý phối đồ.';
       
       setError(errorMsg);

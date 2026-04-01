@@ -1,71 +1,53 @@
+const PYTHON_BACKEND_URL = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://localhost:8000';
 
-'use server';
+export type SuggestOutfitMatchingOutput = { suggestedMatches: string[]; styleDescription: string };
 
-/**
- * @fileOverview Suggests matching clothes and accessories with advanced color theory in Vietnamese.
- * Updated to incorporate 100+ color rules and strict formatting.
- */
+function normalizeFlowError(status: number, detail: string): string {
+    const normalized = detail.toLowerCase();
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+    if (status === 429 || normalized.includes('resource_exhausted') || normalized.includes('quota')) {
+        return 'HTTP 429: Gemini quota exceeded';
+    }
 
-const SuggestOutfitMatchingInputSchema = z.object({
-  outfitPhotoDataUri: z
-    .string()
-    .describe(
-      "A photo of an outfit as a data URI."
-    ),
-});
-export type SuggestOutfitMatchingInput = z.infer<typeof SuggestOutfitMatchingInputSchema>;
+    if (status === 401 || normalized.includes('api key') || normalized.includes('unauthenticated')) {
+        return 'HTTP 401: Gemini API key is invalid or missing';
+    }
 
-const SuggestOutfitMatchingOutputSchema = z.object({
-  suggestedMatches: z.array(
-    z.string().describe('A suggested clothing item or accessory in Vietnamese.')
-  ).describe('A list of suggested clothing items and accessories.'),
-  styleDescription: z.string().describe('A description of the outfit style and color matching logic in Vietnamese.'),
-});
-export type SuggestOutfitMatchingOutput = z.infer<typeof SuggestOutfitMatchingOutputSchema>;
-
-export async function suggestOutfitMatching(input: SuggestOutfitMatchingInput): Promise<SuggestOutfitMatchingOutput> {
-  return suggestOutfitMatchingFlow(input);
+    const compactDetail = detail.replace(/\s+/g, ' ').trim();
+    return `HTTP ${status}: ${compactDetail.slice(0, 180)}`;
 }
 
-const prompt = ai.definePrompt({
-  name: 'suggestOutfitMatchingPrompt',
-  input: {schema: SuggestOutfitMatchingInputSchema},
-  output: {schema: SuggestOutfitMatchingOutputSchema},
-  prompt: `Bạn là chuyên gia tư vấn thời trang của GustoBots, bậc thầy am hiểu hơn 100 quy tắc phối màu trang phục.
+async function extractErrorMessage(response: Response): Promise<string> {
+    try {
+        const data = await response.json();
+        if (typeof data?.detail === 'string') return data.detail;
+        if (typeof data?.error === 'string') return data.error;
+    } catch {
+        // Ignore JSON parsing failures and fall back to status text.
+    }
 
-Nhiệm vụ của bạn là phân tích ảnh trang phục và đưa ra gợi ý phối đồ tinh tế dựa trên các lý thuyết màu sắc (Complementary, Analogous, Triadic, Monochromatic, Split-Complementary, Square, Rectangle, và quy tắc 60-30-10).
+    return response.statusText || `HTTP ${response.status}`;
+}
 
-QUY TẮC TRÌNH BÀY (BẮT BUỘC):
-1. NGÔN NGỮ: Sử dụng tiếng Việt hoàn toàn.
-2. TUYỆT ĐỐI KHÔNG DÙNG KÝ TỰ ĐẶC BIỆT: Không dùng dấu '#' và dấu '*'.
-3. TIÊU ĐỀ VIẾT HOA: Sử dụng chữ VIẾT HOA hoàn toàn để làm tiêu đề các phần.
-4. PHÂN TÁCH RÕ RÀNG: Sử dụng HAI DẤU XUỐNG DÒNG giữa các phần để tạo khoảng trắng sạch sẽ nhất.
-5. KIẾN THỨC MÀU SẮC: Phân tích sâu về cách phối màu dựa trên vòng tròn màu sắc và tâm lý học màu sắc.
+export async function suggestOutfitMatching(input: { outfitPhotoDataUri: string }): Promise<SuggestOutfitMatchingOutput> {
+    try {
+        const response = await fetch(`${PYTHON_BACKEND_URL}/api/outfit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ photo_data_uri: input.outfitPhotoDataUri }),
+        });
 
-CẤU TRÚC PHẢN HỒI:
-PHONG CÁCH VÀ LÝ THUYẾT PHỐI MÀU CHỦ ĐẠO
+        if (!response.ok) {
+            const detail = await extractErrorMessage(response);
+            throw new Error(normalizeFlowError(response.status, detail));
+        }
 
-GỢI Ý PHỐI ĐỒ VÀ PHỤ KIỆN
-- Mục 1
-- Mục 2
-
-LƯU Ý TỔNG THỂ VỀ PHONG CÁCH
-
-Ảnh trang phục: {{media url=outfitPhotoDataUri}}
-`,
-});
-
-const suggestOutfitMatchingFlow = ai.defineFlow(
-  {
-    name: 'suggestOutfitMatchingFlow',
-    inputSchema: SuggestOutfitMatchingInputSchema,
-    outputSchema: SuggestOutfitMatchingOutputSchema,
-  },
-  async input => {
-    const {output} = await prompt(input);
-    return output!;
-  }
-);
+        const data = await response.json();
+        return {
+            suggestedMatches: data.suggested_matches ?? [],
+            styleDescription: data.style_description ?? '',
+        };
+    } catch (err) {
+        throw err;
+    }
+}

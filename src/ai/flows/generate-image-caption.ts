@@ -1,59 +1,50 @@
-'use server';
+const PYTHON_BACKEND_URL = process.env.NEXT_PUBLIC_PYTHON_BACKEND_URL || 'http://localhost:8000';
 
-/**
- * @fileOverview A flow to generate image captions and suggested hashtags in Vietnamese.
- */
+export type GenerateImageCaptionOutput = { caption: string; hashtags: string };
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+function normalizeFlowError(status: number, detail: string): string {
+    const normalized = detail.toLowerCase();
 
-const GenerateImageCaptionInputSchema = z.object({
-  photoDataUri: z
-    .string()
-    .describe(
-      'A photo, as a data URI that must include a MIME type and use Base64 encoding.'
-    ),
-});
+    if (status === 429 || normalized.includes('resource_exhausted') || normalized.includes('quota')) {
+        return 'HTTP 429: Gemini quota exceeded';
+    }
 
-export type GenerateImageCaptionInput = z.infer<typeof GenerateImageCaptionInputSchema>;
+    if (status === 401 || normalized.includes('api key') || normalized.includes('unauthenticated')) {
+        return 'HTTP 401: Gemini API key is invalid or missing';
+    }
 
-const GenerateImageCaptionOutputSchema = z.object({
-  caption: z.string().describe('A relevant caption for the image in Vietnamese.'),
-  hashtags: z.string().describe('Suggested hashtags for social media.'),
-});
-
-export type GenerateImageCaptionOutput = z.infer<typeof GenerateImageCaptionOutputSchema>;
-
-export async function generateImageCaption(
-  input: GenerateImageCaptionInput
-): Promise<GenerateImageCaptionOutput> {
-  return generateImageCaptionFlow(input);
+    const compactDetail = detail.replace(/\s+/g, ' ').trim();
+    return `HTTP ${status}: ${compactDetail.slice(0, 180)}`;
 }
 
-const generateImageCaptionPrompt = ai.definePrompt({
-  name: 'generateImageCaptionPrompt',
-  input: {schema: GenerateImageCaptionInputSchema},
-  output: {schema: GenerateImageCaptionOutputSchema},
-  prompt: `Bạn là một chuyên gia sáng tạo nội dung mạng xã hội. Nhiệm vụ của bạn là tạo chú thích và hashtag bằng TIẾNG VIỆT cho hình ảnh được cung cấp.
+async function extractErrorMessage(response: Response): Promise<string> {
+    try {
+        const data = await response.json();
+        if (typeof data?.detail === 'string') return data.detail;
+        if (typeof data?.error === 'string') return data.error;
+    } catch {
+        // Ignore JSON parsing failures and fall back to status text.
+    }
 
-QUY TẮC TRÌNH BÀY (BẮT BUỘC):
-1. NGÔN NGỮ: Sử dụng tiếng Việt hoàn toàn.
-2. KHÔNG DÙNG KÝ TỰ ĐẶC BIỆT: Tuyệt đối không dùng dấu '#' (ngoại trừ trong phần hashtag) và dấu '*'.
-3. TIÊU ĐỀ VIẾT HOA: Sử dụng chữ VIẾT HOA để làm tiêu đề nếu cần.
-4. PHÂN TÁCH RÕ RÀNG: Sử dụng xuống dòng để nội dung dễ đọc.
+    return response.statusText || `HTTP ${response.status}`;
+}
 
-Hình ảnh: {{media url=photoDataUri}}
-  `,
-});
+export async function generateImageCaption(input: { photoDataUri: string }): Promise<GenerateImageCaptionOutput> {
+    try {
+        const response = await fetch(`${PYTHON_BACKEND_URL}/api/caption`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ photo_data_uri: input.photoDataUri }),
+        });
 
-const generateImageCaptionFlow = ai.defineFlow(
-  {
-    name: 'generateImageCaptionFlow',
-    inputSchema: GenerateImageCaptionInputSchema,
-    outputSchema: GenerateImageCaptionOutputSchema,
-  },
-  async input => {
-    const {output} = await generateImageCaptionPrompt(input);
-    return output!;
-  }
-);
+        if (!response.ok) {
+            const detail = await extractErrorMessage(response);
+            throw new Error(normalizeFlowError(response.status, detail));
+        }
+
+        const data = await response.json();
+        return { caption: data.caption ?? '', hashtags: data.hashtags ?? '' };
+    } catch (err) {
+        throw err;
+    }
+}
