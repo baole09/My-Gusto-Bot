@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import Header from '@/components/app/header';
 import ImageUploader from '@/components/app/image-uploader';
 import ResultsDisplay from '@/components/app/results-display';
-import { Sparkles, MessageSquare, Camera, ArrowRight, Utensils, Shirt, ArrowLeft, ChefHat, Star } from 'lucide-react';
+import { Sparkles, MessageSquare, Camera, ArrowRight, Utensils, Shirt, ArrowLeft, ChefHat, Star, UtensilsCrossed } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -164,10 +164,8 @@ function HomeContent() {
                   {/* Trợ lý AI */}
                   <Link href="/assistant" className="group">
                     <div className="relative h-full rounded-[2rem] overflow-hidden border border-border/60 bg-card shadow-xl transition-all duration-500 hover:-translate-y-2 hover:shadow-2xl hover:border-primary/40">
-                      {/* Glow on hover */}
                       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
                         style={{ background: 'radial-gradient(circle at 50% 0%, hsl(22,92%,52%,0.12) 0%, transparent 70%)' }} />
-                      {/* Corner accent */}
                       <div className="absolute top-0 right-0 w-32 h-32 rounded-bl-[4rem] bg-primary/8" />
 
                       <div className="relative p-10 flex flex-col items-start space-y-6">
@@ -179,9 +177,7 @@ function HomeContent() {
                         </div>
 
                         <div className="space-y-3 text-left">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-3xl font-black italic">Trợ lý AI</h3>
-                          </div>
+                          <h3 className="text-3xl font-black italic">Trợ lý AI</h3>
                           <p className="text-sm text-muted-foreground font-medium leading-relaxed">
                             Hỏi đáp trực tiếp về công thức món ăn Việt chuẩn vị hoặc nhờ tư vấn phối đồ theo 100+ quy tắc màu sắc chuyên sâu.
                           </p>
@@ -202,7 +198,6 @@ function HomeContent() {
                         style={{ background: 'radial-gradient(circle at 50% 0%, hsl(340,68%,52%,0.12) 0%, transparent 70%)' }} />
                       <div className="absolute top-0 right-0 w-32 h-32 rounded-bl-[4rem] bg-accent/8" />
 
-                      {/* NEW badge */}
                       <div className="absolute top-5 right-5 px-2.5 py-1 rounded-full bg-accent text-white text-[9px] font-black uppercase tracking-widest shadow-md">
                         ✦ Combo AI
                       </div>
@@ -225,6 +220,72 @@ function HomeContent() {
 
                         <div className="flex items-center gap-2 text-sm font-bold text-accent group-hover:gap-3 transition-all">
                           Tải ảnh lên ngay
+                          <ArrowRight className="h-4 w-4" />
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+
+                  {/* Thực đơn thông minh */}
+                  <Link href="/menu" className="group">
+                    <div className="relative h-full rounded-[2rem] overflow-hidden border border-border/60 bg-card shadow-xl transition-all duration-500 hover:-translate-y-2 hover:shadow-2xl hover:border-emerald-500/40">
+                      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+                        style={{ background: 'radial-gradient(circle at 50% 0%, hsl(152,60%,40%,0.12) 0%, transparent 70%)' }} />
+                      <div className="absolute top-0 right-0 w-32 h-32 rounded-bl-[4rem] bg-emerald-500/8" />
+
+                      <div className="relative p-10 flex flex-col items-start space-y-6">
+                        <div className="relative">
+                          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300">
+                            <UtensilsCrossed className="h-8 w-8 text-white" />
+                          </div>
+                          <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 opacity-0 group-hover:opacity-30 blur-md transition-opacity duration-300" />
+                        </div>
+
+                        <div className="space-y-3 text-left">
+                          <h3 className="text-3xl font-black italic">Thực đơn</h3>
+                          <p className="text-sm text-muted-foreground font-medium leading-relaxed">
+                            Lên thực đơn 7 ngày cân bằng dinh dưỡng cho gia đình, hoặc tạo thực đơn
+                            <span className="text-emerald-600 font-bold"> sự kiện tiệc tùng</span> chuyên nghiệp.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-sm font-bold text-emerald-600 group-hover:gap-3 transition-all">
+                          Tạo thực đơn ngay
+                          <ArrowRight className="h-4 w-4" />
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+
+                  {/* Fashion Try-On */}
+                  <Link href="/tryon" className="group">
+                    <div className="relative h-full rounded-[2rem] overflow-hidden border border-border/60 bg-card shadow-xl transition-all duration-500 hover:-translate-y-2 hover:shadow-2xl hover:border-violet-500/40">
+                      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+                        style={{ background: 'radial-gradient(circle at 50% 0%, hsl(265,60%,52%,0.12) 0%, transparent 70%)' }} />
+                      <div className="absolute top-0 right-0 w-32 h-32 rounded-bl-[4rem] bg-violet-500/8" />
+
+                      <div className="absolute top-5 right-5 px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 text-white text-[9px] font-black uppercase tracking-widest shadow-md">
+                        ✦ AI Image
+                      </div>
+
+                      <div className="relative p-10 flex flex-col items-start space-y-6">
+                        <div className="relative">
+                          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-pink-500 flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-300">
+                            <Shirt className="h-8 w-8 text-white" />
+                          </div>
+                          <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-violet-500 to-pink-500 opacity-0 group-hover:opacity-30 blur-md transition-opacity duration-300" />
+                        </div>
+
+                        <div className="space-y-3 text-left">
+                          <h3 className="text-3xl font-black italic">Thử đồ ảo</h3>
+                          <p className="text-sm text-muted-foreground font-medium leading-relaxed">
+                            Upload ảnh của bạn và trang phục — AI sẽ
+                            <span className="text-violet-600 font-bold"> ghép ảnh thử đồ thực tế</span> và phân tích độ phù hợp toàn diện.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-sm font-bold text-violet-600 group-hover:gap-3 transition-all">
+                          Thử đồ ngay
                           <ArrowRight className="h-4 w-4" />
                         </div>
                       </div>
