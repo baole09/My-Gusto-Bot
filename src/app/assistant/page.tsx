@@ -1,5 +1,8 @@
 
+// @ts-nocheck
 'use client';
+
+export { default } from '@/components/app/assistant-workspace-page';
 
 import { useState, useRef, useEffect } from 'react';
 import Header from '@/components/app/header';
@@ -22,7 +25,7 @@ type Message = {
   content: string;
 };
 
-export default function AssistantPage() {
+function LegacyAssistantPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);

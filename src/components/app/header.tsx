@@ -2,7 +2,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Sparkles, MessageSquare, Camera, Home } from 'lucide-react';
+import { Sparkles, MessageSquare, Camera, Home, UtensilsCrossed, Shirt } from 'lucide-react';
 import { Button } from '../ui/button';
 import { cn } from '@/lib/utils';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -97,6 +97,38 @@ export default function Header() {
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Trợ lý</span>
+            </Button>
+          </Link>
+
+          <Link href="/menu" passHref>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'rounded-xl font-bold text-xs h-9 px-4 transition-all gap-2',
+                pathname === '/menu'
+                  ? 'bg-gradient-to-r from-primary to-accent text-white shadow-md hover:opacity-90'
+                  : 'hover:bg-primary/10 hover:text-primary'
+              )}
+            >
+              <UtensilsCrossed className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Thực đơn</span>
+            </Button>
+          </Link>
+
+          <Link href="/tryon" passHref>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'rounded-xl font-bold text-xs h-9 px-4 transition-all gap-2',
+                pathname === '/tryon'
+                  ? 'bg-gradient-to-r from-accent to-primary text-white shadow-md hover:opacity-90'
+                  : 'hover:bg-accent/10 hover:text-accent'
+              )}
+            >
+              <Shirt className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Thử đồ</span>
             </Button>
           </Link>
         </nav>

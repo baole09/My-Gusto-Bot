@@ -12,7 +12,7 @@ from typing import Optional
 
 import google.genai as genai
 import httpx
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 
 BACKEND_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
@@ -33,6 +33,39 @@ def _resolve_google_api_key() -> tuple[str, str]:
         if value and not value.startswith("your_"):
             return value, env_name
     return "", ""
+
+
+def _resolve_all_google_api_keys() -> list[str]:
+    """Collect all available Gemini API keys from environment variables.
+
+    Supports:
+      GOOGLE_GENAI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY   (primary)
+      GOOGLE_GENAI_API_KEY_2 … _10                           (extra keys)
+
+    Reads directly from the .env file via dotenv_values so that keys added
+    after process start (or keys that load_dotenv skipped) are not missed.
+    """
+    file_env = dotenv_values(BACKEND_ENV_PATH)
+    seen: set[str] = set()
+    keys: list[str] = []
+
+    def _add(value: str) -> None:
+        v = (value or "").strip()
+        if v and not v.startswith("your_") and v not in seen:
+            seen.add(v)
+            keys.append(v)
+
+    def _get(key_name: str) -> str:
+        return os.getenv(key_name) or file_env.get(key_name, "")
+
+    for env_name in ("GOOGLE_GENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        _add(_get(env_name))
+
+    for i in range(2, 11):
+        for prefix in ("GOOGLE_GENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            _add(_get(f"{prefix}_{i}"))
+
+    return keys
 
 
 def _extract_retry_delay_seconds(message: str) -> Optional[int]:

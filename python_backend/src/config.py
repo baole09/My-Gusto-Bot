@@ -16,10 +16,22 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     gemini_api_key: str = ""
     google_genai_api_key: str = ""
+    google_genai_api_key_2: str = ""
+    google_genai_api_key_3: str = ""
+    google_genai_api_key_4: str = ""
+    google_genai_api_key_5: str = ""
+    gemini_api_key_2: str = ""
+    gemini_api_key_3: str = ""
+    gemini_api_key_4: str = ""
+    gemini_api_key_5: str = ""
     gemini_model: str = "gemini-2.5-flash-lite"
 
     # OpenAI API
     openai_api_key: str = ""
+    openai_api_key_2: str = ""
+    openai_api_key_3: str = ""
+    openai_api_key_4: str = ""
+    openai_api_key_5: str = ""
     primary_ai_provider: str = "gemini"
 
     # Replicate API (for image transformation)

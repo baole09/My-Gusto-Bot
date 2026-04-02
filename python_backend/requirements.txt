@@ -7,6 +7,6 @@ pydantic-settings>=2.0.0,<3.0.0
 python-dotenv==1.0.0
 google-genai>=0.3.0
 firebase-admin==6.2.0
-replicate==0.20.0
+replicate>=1.0.0
 httpx==0.25.2
 aiofiles==23.2.1

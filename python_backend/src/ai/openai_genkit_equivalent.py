@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from openai import AsyncOpenAI, OpenAI
 
 from src.ai.gemini_fallback import (
@@ -19,8 +19,10 @@ from src.ai.gemini_fallback import (
     _decode_data_uri,
     _extract_retry_delay_seconds,
     _is_non_retryable_quota_error,
+    _is_quota_error,
     _normalize_json_schema,
     _read_uri_payload,
+    _resolve_all_google_api_keys,
     _resolve_google_api_key,
 )
 
@@ -43,6 +45,36 @@ def _resolve_openai_api_key() -> tuple[str, str]:
     if value and not value.startswith("your_"):
         return value, "OPENAI_API_KEY"
     return "", ""
+
+
+def _resolve_all_openai_api_keys() -> list[str]:
+    """Collect all available OpenAI API keys from environment variables.
+
+    Supports:
+      OPENAI_API_KEY          (primary)
+      OPENAI_API_KEY_2 … _10 (extra keys)
+
+    Reads directly from the .env file via dotenv_values so that keys added
+    after process start (or keys that load_dotenv skipped) are not missed.
+    """
+    file_env = dotenv_values(BACKEND_ENV_PATH)
+    seen: set[str] = set()
+    keys: list[str] = []
+
+    def _add(value: str) -> None:
+        v = (value or "").strip()
+        if v and not v.startswith("your_") and v not in seen:
+            seen.add(v)
+            keys.append(v)
+
+    def _get(key_name: str) -> str:
+        return os.getenv(key_name) or file_env.get(key_name, "")
+
+    _add(_get("OPENAI_API_KEY"))
+    for i in range(2, 11):
+        _add(_get(f"OPENAI_API_KEY_{i}"))
+
+    return keys
 
 
 def _resolve_primary_provider() -> str:
@@ -298,67 +330,91 @@ class OpenAIAI:
 
 
 class LazyAI:
-    """AI wrapper that uses a configurable primary provider."""
+    """AI wrapper với key rotation tự động.
+
+    Thứ tự ưu tiên:
+      1. Tất cả key của primary provider (Gemini hoặc OpenAI) theo thứ tự cấu hình
+      2. Tất cả key của fallback provider
+    Khi một key hết quota (429) → tự động chuyển sang key tiếp theo.
+    """
 
     def __init__(self):
-        self._openai: Optional[OpenAIAI] = None
-        self._gemini: Optional[GeminiAI] = None
-        self._openai_tried = False
-        self._gemini_tried = False
+        self._gemini_pool: list[GeminiAI] = []
+        self._openai_pool: list[OpenAIAI] = []
+        self._ready = False
 
-    def _get_openai(self) -> Optional[OpenAIAI]:
-        if not self._openai_tried:
-            self._openai_tried = True
-            key, _ = _resolve_openai_api_key()
-            if key:
-                try:
-                    self._openai = OpenAIAI(api_key=key)
-                except Exception as exc:
-                    print(f"OpenAIAI init failed: {exc}")
-        return self._openai
+    def _build_pools(self) -> None:
+        if self._ready:
+            return
+        self._ready = True
 
-    def _get_gemini(self) -> GeminiAI:
-        if not self._gemini_tried:
-            self._gemini_tried = True
+        for key in _resolve_all_google_api_keys():
             try:
-                self._gemini = GeminiAI()
+                self._gemini_pool.append(GeminiAI(api_key=key))
             except Exception as exc:
-                print(f"GeminiAI init failed: {exc}")
-        if self._gemini is None:
-            raise RuntimeError("No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY.")
-        return self._gemini
+                print(f"GeminiAI init failed for key ...{key[-4:]}: {exc}")
 
-    def _get_provider_order(self) -> tuple[str, str]:
-        """Return primary and fallback provider names."""
+        for key in _resolve_all_openai_api_keys():
+            try:
+                self._openai_pool.append(OpenAIAI(api_key=key))
+            except Exception as exc:
+                print(f"OpenAIAI init failed for key ...{key[-4:]}: {exc}")
+
+        total = len(self._gemini_pool) + len(self._openai_pool)
+        print(
+            f"LazyAI ready — {len(self._gemini_pool)} Gemini key(s), "
+            f"{len(self._openai_pool)} OpenAI key(s), {total} total"
+        )
+
+    def _ordered_clients(self) -> list:
+        """Return all clients ordered by: primary provider first, fallback second."""
+        self._build_pools()
         primary = _resolve_primary_provider()
-        fallback = "openai" if primary == "gemini" else "gemini"
-        return primary, fallback
+        if primary == "gemini":
+            return list(self._gemini_pool) + list(self._openai_pool)
+        return list(self._openai_pool) + list(self._gemini_pool)
 
-    def _get_provider(self, provider_name: str):
-        """Resolve a provider instance by name."""
+    @staticmethod
+    def _client_label(client) -> str:
+        name = "Gemini" if isinstance(client, GeminiAI) else "OpenAI"
+        # Try to surface key suffix for diagnostics
         try:
-            if provider_name == "gemini":
-                return self._get_gemini()
-            return self._get_openai()
-        except RuntimeError as exc:
-            print(f"{provider_name.title()} provider unavailable: {exc}")
-            return None
+            if isinstance(client, GeminiAI):
+                raw = client.client._api_client._api_key  # type: ignore[attr-defined]
+            else:
+                raw = client.async_client.api_key
+            suffix = f"...{raw[-4:]}" if raw and len(raw) >= 4 else "?"
+        except Exception:
+            suffix = "?"
+        return f"{name}({suffix})"
 
-    def generate_text(self, prompt: str, system_prompt: Optional[str] = None, history: Optional[list] = None) -> str:
-        primary_name, fallback_name = self._get_provider_order()
+    # ── generate_text ────────────────────────────────────────────────────────
 
-        primary_client = self._get_provider(primary_name)
-        if primary_client:
+    def generate_text(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        history: Optional[list] = None,
+    ) -> str:
+        clients = self._ordered_clients()
+        if not clients:
+            raise RuntimeError("No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY.")
+
+        last_exc: Exception = RuntimeError("No client tried.")
+        for client in clients:
+            label = self._client_label(client)
             try:
-                return primary_client.generate_text(prompt, system_prompt=system_prompt, history=history)
+                return client.generate_text(prompt, system_prompt=system_prompt, history=history)
             except Exception as exc:
-                print(f"{primary_name.title()} generate_text failed ({exc}), falling back to {fallback_name.title()}")
+                is_quota = _is_quota_error(str(exc))
+                print(f"{label} generate_text failed ({'quota — rotating' if is_quota else 'error'}): {exc}")
+                last_exc = exc
+                if not is_quota:
+                    break
 
-        fallback_client = self._get_provider(fallback_name)
-        if fallback_client:
-            return fallback_client.generate_text(prompt, system_prompt=system_prompt, history=history)
+        raise last_exc
 
-        raise RuntimeError("No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY.")
+    # ── generate_stream ──────────────────────────────────────────────────────
 
     async def generate_stream(
         self,
@@ -368,24 +424,29 @@ class LazyAI:
         image_url: Optional[str] = None,
         file_url: Optional[str] = None,
     ):
-        primary_name, fallback_name = self._get_provider_order()
+        clients = self._ordered_clients()
+        if not clients:
+            raise RuntimeError("No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY.")
 
-        primary_client = self._get_provider(primary_name)
-        if primary_client:
+        last_exc: Exception = RuntimeError("No client tried.")
+        for client in clients:
+            label = self._client_label(client)
             try:
-                async for chunk in primary_client.generate_stream(prompt, system_prompt, history, image_url, file_url):
+                async for chunk in client.generate_stream(
+                    prompt, system_prompt, history, image_url, file_url
+                ):
                     yield chunk
-                return
+                return  # success
             except Exception as exc:
-                print(f"{primary_name.title()} generate_stream failed ({exc}), falling back to {fallback_name.title()}")
+                is_quota = _is_quota_error(str(exc))
+                print(f"{label} generate_stream failed ({'quota — rotating to next key' if is_quota else 'error'}): {exc}")
+                last_exc = exc
+                if not is_quota:
+                    break
 
-        fallback_client = self._get_provider(fallback_name)
-        if fallback_client:
-            async for chunk in fallback_client.generate_stream(prompt, system_prompt, history, image_url, file_url):
-                yield chunk
-            return
+        raise last_exc
 
-        raise RuntimeError("No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY.")
+    # ── generate_with_schema ─────────────────────────────────────────────────
 
     async def generate_with_schema(
         self,
@@ -396,23 +457,36 @@ class LazyAI:
         image_url: Optional[str] = None,
         file_url: Optional[str] = None,
     ) -> dict:
-        primary_name, fallback_name = self._get_provider_order()
+        clients = self._ordered_clients()
+        if not clients:
+            return {"error": "No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY."}
 
-        primary_client = self._get_provider(primary_name)
-        if primary_client:
-            result = await primary_client.generate_with_schema(prompt, schema, system_prompt, history, image_url, file_url)
-            if "error" not in result:
-                return result
-            print(
-                f"{primary_name.title()} generate_with_schema failed ({result.get('error')}), "
-                f"falling back to {fallback_name.title()}"
-            )
+        last_result: dict = {"error": "No client tried."}
+        for client in clients:
+            label = self._client_label(client)
+            try:
+                result = await client.generate_with_schema(
+                    prompt, schema, system_prompt, history, image_url, file_url
+                )
+                if "error" not in result:
+                    return result
 
-        fallback_client = self._get_provider(fallback_name)
-        if fallback_client:
-            return await fallback_client.generate_with_schema(prompt, schema, system_prompt, history, image_url, file_url)
+                is_quota = _is_quota_error(str(result.get("error", "")))
+                print(
+                    f"{label} generate_with_schema failed "
+                    f"({'quota — rotating' if is_quota else 'error'}): {result.get('error')}"
+                )
+                last_result = result
+                if not is_quota:
+                    break
+            except Exception as exc:
+                is_quota = _is_quota_error(str(exc))
+                print(f"{label} generate_with_schema exception ({'quota — rotating' if is_quota else 'error'}): {exc}")
+                last_result = {"error": str(exc)}
+                if not is_quota:
+                    break
 
-        return {"error": "No AI provider available. Set OPENAI_API_KEY or GOOGLE_GENAI_API_KEY."}
+        return last_result
 
 
 ai = LazyAI()

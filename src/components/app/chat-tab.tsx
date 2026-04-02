@@ -34,7 +34,7 @@ export default function ChatTab({ imageDataUri }: ChatTabProps) {
   const isFirstMessage = useRef(true);
   const STORAGE_KEY = 'gustoChatHistory';
 
-  const { firestore } = useFirestore();
+  const firestore = useFirestore();
   const { user } = useUser();
 
   useEffect(() => {
